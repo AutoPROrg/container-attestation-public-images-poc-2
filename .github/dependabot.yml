@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: docker
+    directory: /containers/gateway
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: docker
+    directory: /containers/processor
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: docker
+    directory: /containers/scheduler
+    schedule:
+      interval: monthly

@@ -1,0 +1,158 @@
+name: Build and attest second public test images
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - containers/**
+      - tools/**
+      - .github/workflows/build-and-attest.yml
+
+permissions:
+  contents: read
+
+jobs:
+  attest:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      SUBJECT_PREFIX: ghcr.io/contosodfd/container-attestation-public-images-poc-2
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Build gateway OCI image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: ./containers/gateway
+          platforms: linux/amd64
+          outputs: type=oci,dest=${{ runner.temp }}/gateway.tar
+          provenance: false
+          sbom: false
+          build-args: BUILD_ID=${{ github.run_number }}.${{ github.run_attempt }}.${{ github.sha }}
+
+      - name: Extract gateway manifest digest
+        id: gateway
+        run: |
+          python tools/extract_oci_subject.py \
+            --archive "${RUNNER_TEMP}/gateway.tar" \
+            --output-dir evidence \
+            --image-key gateway \
+            --subject-name "${SUBJECT_PREFIX}/public-test-gateway" \
+            --github-output "${GITHUB_OUTPUT}"
+
+      - name: Attest gateway image
+        id: attest_gateway
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ${{ steps.gateway.outputs.subject_name }}
+          subject-digest: ${{ steps.gateway.outputs.subject_digest }}
+
+      - name: Preserve gateway bundle
+        run: cp "${{ steps.attest_gateway.outputs.bundle-path }}" evidence/gateway-attestation-bundle.json
+
+      - name: Build processor OCI image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: ./containers/processor
+          platforms: linux/amd64
+          outputs: type=oci,dest=${{ runner.temp }}/processor.tar
+          provenance: false
+          sbom: false
+          build-args: BUILD_ID=${{ github.run_number }}.${{ github.run_attempt }}.${{ github.sha }}
+
+      - name: Extract processor manifest digest
+        id: processor
+        run: |
+          python tools/extract_oci_subject.py \
+            --archive "${RUNNER_TEMP}/processor.tar" \
+            --output-dir evidence \
+            --image-key processor \
+            --subject-name "${SUBJECT_PREFIX}/public-test-processor" \
+            --github-output "${GITHUB_OUTPUT}"
+
+      - name: Attest processor image
+        id: attest_processor
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ${{ steps.processor.outputs.subject_name }}
+          subject-digest: ${{ steps.processor.outputs.subject_digest }}
+
+      - name: Preserve processor bundle
+        run: cp "${{ steps.attest_processor.outputs.bundle-path }}" evidence/processor-attestation-bundle.json
+
+      - name: Build scheduler OCI image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: ./containers/scheduler
+          platforms: linux/amd64
+          outputs: type=oci,dest=${{ runner.temp }}/scheduler.tar
+          provenance: false
+          sbom: false
+          build-args: BUILD_ID=${{ github.run_number }}.${{ github.run_attempt }}.${{ github.sha }}
+
+      - name: Extract scheduler manifest digest
+        id: scheduler
+        run: |
+          python tools/extract_oci_subject.py \
+            --archive "${RUNNER_TEMP}/scheduler.tar" \
+            --output-dir evidence \
+            --image-key scheduler \
+            --subject-name "${SUBJECT_PREFIX}/public-test-scheduler" \
+            --github-output "${GITHUB_OUTPUT}"
+
+      - name: Attest scheduler image
+        id: attest_scheduler
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ${{ steps.scheduler.outputs.subject_name }}
+          subject-digest: ${{ steps.scheduler.outputs.subject_digest }}
+
+      - name: Preserve scheduler bundle
+        run: cp "${{ steps.attest_scheduler.outputs.bundle-path }}" evidence/scheduler-attestation-bundle.json
+
+      - name: Create image inventory
+        run: python tools/create_inventory.py
+
+      - name: Verify every attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for key in gateway processor scheduler; do
+            gh attestation verify "evidence/${key}-manifest.json" \
+              --bundle "evidence/${key}-attestation-bundle.json" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/build-and-attest.yml" \
+              --source-ref "refs/heads/main" \
+              --source-digest "${GITHUB_SHA}" \
+              --format json \
+              > "evidence/${key}-verification.json"
+          done
+
+      - name: Write workflow summary
+        run: |
+          {
+            echo "### Second public container attestation inventory"
+            echo
+            echo "| Image | SHA-256 | Repository |"
+            echo "|---|---|---|"
+            jq -r --arg repository "${GITHUB_REPOSITORY}" \
+              '.[] | "| `\(.subject_name)` | `\(.subject_digest)` | `\($repository)` |"' \
+              evidence/container-inventory.json
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload producer evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: public-container-attestation-evidence
+          path: evidence/**
