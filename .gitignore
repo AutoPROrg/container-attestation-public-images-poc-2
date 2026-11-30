@@ -1,2 +1,4 @@
 evidence/
 *.tar
+__pycache__/
+*.pyc
