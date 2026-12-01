@@ -4,9 +4,9 @@ This public repository is the second producer for the multi-repository GitHub co
 
 | Image | Logical subject name |
 |---|---|
-| Gateway | `ghcr.io/contosodfd/container-attestation-public-images-poc-2/public-test-gateway` |
-| Processor | `ghcr.io/contosodfd/container-attestation-public-images-poc-2/public-test-processor` |
-| Scheduler | `ghcr.io/contosodfd/container-attestation-public-images-poc-2/public-test-scheduler` |
+| Gateway | `ghcr.io/autoprorg/container-attestation-public-images-poc-2/public-test-gateway` |
+| Processor | `ghcr.io/autoprorg/container-attestation-public-images-poc-2/public-test-processor` |
+| Scheduler | `ghcr.io/autoprorg/container-attestation-public-images-poc-2/public-test-scheduler` |
 
 The workflow builds local Linux amd64 OCI layouts. It does not push images to a registry. It creates and verifies GitHub-hosted provenance for each OCI manifest SHA-256 value and uploads the evidence as one workflow artifact.
 

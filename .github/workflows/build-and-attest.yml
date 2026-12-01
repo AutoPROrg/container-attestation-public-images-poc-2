@@ -21,7 +21,7 @@ jobs:
       id-token: write
       attestations: write
     env:
-      SUBJECT_PREFIX: ghcr.io/contosodfd/container-attestation-public-images-poc-2
+      SUBJECT_PREFIX: ghcr.io/autoprorg/container-attestation-public-images-poc-2
 
     steps:
       - name: Check out source
